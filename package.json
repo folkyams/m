@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "build": "esbuild src/index.js --bundle --format=esm --target=es2022 --platform=node --outfile=dist/_worker.js --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire('file:///index.js');\"",
+    "build": "esbuild src/index.js --bundle --format=esm --target=es2022 --platform=node --external:cloudflare:sockets --outfile=dist/_worker.js --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire('file:///index.js');\"",
     "deploy": "wrangler deploy",
     "dev": "wrangler dev",
     "test": "node test/verify.js"

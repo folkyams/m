@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { fetchWithTimeout } = require('../utils/http');
+const { fetchWithoutCfHeader } = require('../utils/http');
 const { tokenizeTitle, scoreTitleMatch } = require('../utils/titleMatcher');
 
 const SECRET_KEY_DEFAULT_B64 = 'NzZpUmwwN3MweFNOOWpxbUVXQXQ3OUVCSlp1bElRSXNWNjRGWnIyTw==';
@@ -155,7 +155,7 @@ async function bootstrapToken(force = false) {
 
   const deviceId = authState.deviceId || generateDeviceId();
   const headers = buildAuthHeaders('GET', BOOTSTRAP_URL, null, null, deviceId);
-  const res = await fetchWithTimeout(BOOTSTRAP_URL, { method: 'GET', headers }, 8000);
+  const res = await fetchWithoutCfHeader(BOOTSTRAP_URL, { method: 'GET', headers }, 8000);
   const xUser = res.headers.get('x-user');
   if (!xUser) {
     throw new Error(`MovieBox bootstrap failed (HTTP ${res.status}, missing x-user header)`);
@@ -180,7 +180,7 @@ async function apiRequest(method, pathOrUrl, bodyObj = null, retryAuth = true, t
   const bodyStr = bodyObj !== null ? JSON.stringify(bodyObj) : null;
   const headers = buildAuthHeaders(method, fullUrl, bodyStr, session.token, session.deviceId);
 
-  const res = await fetchWithTimeout(
+  const res = await fetchWithoutCfHeader(
     fullUrl,
     {
       method,
@@ -414,7 +414,7 @@ async function fetchWebPlayStreams(subjectId, detailPath, season, episode, token
     const referer = `${domain}/movies/${detailPath || ''}?id=${subjectId}&type=/movie/detail&detailSe=&detailEp=&lang=en`;
 
     try {
-      const res = await fetchWithTimeout(
+      const res = await fetchWithoutCfHeader(
         playUrl,
         {
           headers: {
@@ -453,6 +453,25 @@ function matchesPreferredLang(langLabel, preferredLanguages = []) {
   }
   const lower = String(langLabel || '').trim().toLowerCase();
   return preferredLanguages.some(lang => lower === lang || lower.startsWith(lang) || lang.startsWith(lower.slice(0, 3)));
+}
+
+async function mapWithConcurrency(items, concurrency, fn) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIdx < items.length) {
+        const idx = nextIdx++;
+        try {
+          results[idx] = { status: 'fulfilled', value: await fn(items[idx], idx) };
+        } catch (reason) {
+          results[idx] = { status: 'rejected', reason };
+        }
+      }
+    })
+  );
+  return results;
 }
 
 async function fetchStreams({ mediaInfo, titles = [], preferredLanguages = ['all'] } = {}) {
@@ -549,8 +568,10 @@ async function fetchStreams({ mediaInfo, titles = [], preferredLanguages = ['all
     const allStreams = [];
     const seenUrls = new Set();
 
-    const trackResults = await Promise.allSettled(
-      activeTracks.map(async (track) => {
+    const trackResults = await mapWithConcurrency(
+      activeTracks,
+      3,
+      async (track) => {
         let detailPath = primaryDetails.detailPath;
         if (track.subjectId !== primaryId) {
           try {
@@ -612,7 +633,7 @@ async function fetchStreams({ mediaInfo, titles = [], preferredLanguages = ['all
           });
         }
         return out;
-      })
+      }
     );
 
     for (const res of trackResults) {
