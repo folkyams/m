@@ -230,4 +230,5 @@ module.exports = {
   DEFAULT_BROWSER_HEADERS,
   fetchWithTimeout,
   fetchWithoutCfHeader,
+  getCfSocketConnect,
 };

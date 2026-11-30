@@ -1,5 +1,5 @@
 const { Readable } = require('stream');
-const { fetchWithTimeout } = require('./http');
+const { fetchWithTimeout, getCfSocketConnect } = require('./http');
 
 const VIDEO_CONNECT_TIMEOUT_MS = 15000;
 
@@ -124,6 +124,154 @@ async function handleVideoProxy(req, res) {
   }
 }
 
+async function fetchVideoViaCfSocket(url, headers = {}, method = 'GET', rangeHeader = null, redirectsLeft = 3) {
+  const connect = await getCfSocketConnect();
+  if (!connect) return null;
+
+  const parsed = new URL(url);
+  const isHttps = parsed.protocol === 'https:';
+  const port = parsed.port ? parseInt(parsed.port, 10) : (isHttps ? 443 : 80);
+  const reqMethod = method === 'HEAD' ? 'HEAD' : 'GET';
+  const pathWithQuery = `${parsed.pathname || '/'}${parsed.search || ''}`;
+
+  const reqHeaders = {
+    Host: parsed.host,
+    'Accept-Encoding': 'identity',
+    Connection: 'close',
+    ...headers,
+  };
+  if (rangeHeader) {
+    reqHeaders.Range = rangeHeader;
+  }
+
+  const headerLines = Object.entries(reqHeaders)
+    .filter(([, v]) => v !== undefined && v !== null)
+    .map(([k, v]) => `${k}: ${v}`);
+  const reqBytes = Buffer.from(`${reqMethod} ${pathWithQuery} HTTP/1.1\r\n${headerLines.join('\r\n')}\r\n\r\n`, 'utf8');
+
+  const sock = connect(
+    { hostname: parsed.hostname, port },
+    { secureTransport: isHttps ? 'on' : 'off', allowHalfOpen: false }
+  );
+
+  let timer;
+  const connectTimeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Socket video timeout after ${VIDEO_CONNECT_TIMEOUT_MS}ms`)), VIDEO_CONNECT_TIMEOUT_MS);
+  });
+
+  try {
+    const writer = sock.writable.getWriter();
+    await Promise.race([writer.write(reqBytes), connectTimeout]);
+    writer.releaseLock();
+
+    const reader = sock.readable.getReader();
+    const headChunks = [];
+    let totalHeadLen = 0;
+    let headerEndIdx = -1;
+
+    while (true) {
+      const readRes = await Promise.race([reader.read(), connectTimeout]);
+      if (readRes.value && readRes.value.byteLength > 0) {
+        const chunk = Buffer.from(readRes.value.buffer, readRes.value.byteOffset, readRes.value.byteLength);
+        headChunks.push(chunk);
+        totalHeadLen += chunk.length;
+        const joined = Buffer.concat(headChunks, totalHeadLen);
+        const idx = joined.indexOf('\r\n\r\n');
+        if (idx !== -1) {
+          headerEndIdx = idx;
+          break;
+        }
+        if (totalHeadLen > 32768) {
+          throw new Error('Response headers too large');
+        }
+      }
+      if (readRes.done) break;
+    }
+
+    clearTimeout(timer);
+    if (headerEndIdx === -1) {
+      try { sock.close(); } catch {}
+      throw new Error('Malformed upstream video response');
+    }
+
+    const joined = Buffer.concat(headChunks, totalHeadLen);
+    const rawHeaderLines = joined.subarray(0, headerEndIdx).toString('latin1').split('\r\n');
+    const statusMatch = (rawHeaderLines[0] || '').match(/^HTTP\/\S+\s+(\d{3})/);
+    const status = statusMatch ? parseInt(statusMatch[1], 10) : 502;
+    const headerMap = new Map();
+    for (const line of rawHeaderLines.slice(1)) {
+      const colon = line.indexOf(':');
+      if (colon === -1) continue;
+      headerMap.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
+    }
+
+    if ([301, 302, 303, 307, 308].includes(status) && redirectsLeft > 0) {
+      const loc = headerMap.get('location');
+      try { await reader.cancel(); } catch {}
+      try { sock.close(); } catch {}
+      if (loc) {
+        return fetchVideoViaCfSocket(new URL(loc, url).toString(), headers, method, rangeHeader, redirectsLeft - 1);
+      }
+    }
+
+    const respHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Expose-Headers': '*',
+      'Access-Control-Allow-Private-Network': 'true',
+      'Cache-Control': 'no-store',
+      'Accept-Ranges': headerMap.get('accept-ranges') || 'bytes',
+      'Content-Type': headerMap.get('content-type') || 'video/mp4',
+    };
+    const contentLength = headerMap.get('content-length');
+    if (contentLength) respHeaders['Content-Length'] = contentLength;
+    const contentRange = headerMap.get('content-range');
+    if (contentRange) respHeaders['Content-Range'] = contentRange;
+
+    if (reqMethod === 'HEAD') {
+      try { await reader.cancel(); } catch {}
+      try { sock.close(); } catch {}
+      return new Response(null, { status, headers: respHeaders });
+    }
+
+    const initialBody = joined.subarray(headerEndIdx + 4);
+    const bodyStream = new ReadableStream({
+      start(controller) {
+        if (initialBody.length > 0) {
+          controller.enqueue(new Uint8Array(initialBody));
+        }
+      },
+      async pull(controller) {
+        try {
+          const { value, done } = await reader.read();
+          if (done) {
+            controller.close();
+            try { sock.close(); } catch {}
+            return;
+          }
+          if (value && value.byteLength > 0) {
+            controller.enqueue(value);
+          }
+        } catch (err) {
+          controller.error(err);
+          try { sock.close(); } catch {}
+        }
+      },
+      cancel() {
+        try { reader.cancel(); } catch {}
+        try { sock.close(); } catch {}
+      },
+    });
+
+    return new Response(bodyStream, { status, headers: respHeaders });
+  } catch (err) {
+    clearTimeout(timer);
+    try { sock.close(); } catch {}
+    throw err;
+  }
+}
+
 async function handleVideoProxyWeb(request) {
   try {
     const urlObj = new URL(request.url);
@@ -132,12 +280,19 @@ async function handleVideoProxyWeb(request) {
       return new Response('Invalid video proxy data', { status: 400 });
     }
 
+    const rangeHeader = request.headers.get('range');
     const upstreamRes = await fetchVideoUpstream(
       data.url,
       data.headers || {},
       request.method,
-      request.headers.get('range')
+      rangeHeader
     );
+
+    if ([403, 427, 429].includes(upstreamRes.status)) {
+      try { await upstreamRes.body?.cancel(); } catch {}
+      const sockRes = await fetchVideoViaCfSocket(data.url, data.headers || {}, request.method, rangeHeader);
+      if (sockRes) return sockRes;
+    }
 
     if (!upstreamRes.ok && upstreamRes.status !== 206) {
       return new Response(`Upstream video HTTP ${upstreamRes.status}`, { status: upstreamRes.status });
