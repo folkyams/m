@@ -33,6 +33,7 @@ function buildVideoProxyResponseHeaders(upstreamRes) {
     'Access-Control-Allow-Headers': '*',
     'Access-Control-Expose-Headers': '*',
     'Access-Control-Allow-Private-Network': 'true',
+    'Cache-Control': 'no-store',
     'Accept-Ranges': upstreamRes.headers.get('accept-ranges') || 'bytes',
     'Content-Type': upstreamRes.headers.get('content-type') || 'video/mp4',
   };
@@ -44,7 +45,10 @@ function buildVideoProxyResponseHeaders(upstreamRes) {
 }
 
 async function fetchVideoUpstream(url, headers = {}, method = 'GET', rangeHeader = null) {
-  const fetchHeaders = { ...headers };
+  const fetchHeaders = {
+    'Accept-Encoding': 'identity',
+    ...headers,
+  };
   if (rangeHeader) {
     fetchHeaders.Range = rangeHeader;
   }
@@ -54,12 +58,18 @@ async function fetchVideoUpstream(url, headers = {}, method = 'GET', rangeHeader
     controller.abort(new Error(`Video upstream connection timed out after ${VIDEO_CONNECT_TIMEOUT_MS}ms`));
   }, VIDEO_CONNECT_TIMEOUT_MS);
 
+  const fetchOpts = {
+    method: method === 'HEAD' ? 'HEAD' : 'GET',
+    headers: fetchHeaders,
+    cache: 'no-store',
+    signal: controller.signal,
+  };
+  if (typeof WebSocketPair !== 'undefined') {
+    fetchOpts.cf = { cacheTtl: -1, cacheEverything: false };
+  }
+
   try {
-    const upstreamRes = await fetch(url, {
-      method: method === 'HEAD' ? 'HEAD' : 'GET',
-      headers: fetchHeaders,
-      signal: controller.signal,
-    });
+    const upstreamRes = await fetch(url, fetchOpts);
     clearTimeout(connectTimer);
     return upstreamRes;
   } catch (err) {
