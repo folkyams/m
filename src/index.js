@@ -51,6 +51,7 @@ export default {
 
     const url = new URL(request.url);
     const effectiveOrigin = url.origin;
+    const externalProxyBase = _env?.PROXY_BASE ? String(_env.PROXY_BASE).trim().replace(/\/+$/, '') : null;
     const rawSegments = url.pathname.split('/').filter(Boolean);
     const segments = rawSegments.map(safeDecode);
 
@@ -166,8 +167,10 @@ export default {
         const debugResult = await debugAggregateStreams({
           mediaInfo,
           config,
-          proxyBase: effectiveOrigin,
+          proxyBase: externalProxyBase,
           originBase: effectiveOrigin,
+          videoProxyBase: externalProxyBase,
+          subProxyBase: effectiveOrigin,
         });
         return jsonResponse({
           resolvedMedia: mediaInfo,
@@ -209,7 +212,7 @@ export default {
       const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
       const canonicalConfigStr = config ? encodeCompactConfig(config) : '';
       const cacheKey = new Request(
-        `https://internal-nuvibox-edge/v1/stream/${streamType}/${encodeURIComponent(rawId)}?origin=${encodeURIComponent(effectiveOrigin)}${canonicalConfigStr ? `&c=${encodeURIComponent(canonicalConfigStr)}` : ''}`
+        `https://internal-nuvibox-edge/v2/stream/${streamType}/${encodeURIComponent(rawId)}?origin=${encodeURIComponent(effectiveOrigin)}&vp=${encodeURIComponent(externalProxyBase || 'direct')}${canonicalConfigStr ? `&c=${encodeURIComponent(canonicalConfigStr)}` : ''}`
       );
 
       if (cache && request.method === 'GET') {
@@ -228,8 +231,10 @@ export default {
         const streams = await aggregateStreams({
           mediaInfo,
           config,
-          proxyBase: effectiveOrigin,
+          proxyBase: externalProxyBase,
           originBase: effectiveOrigin,
+          videoProxyBase: externalProxyBase,
+          subProxyBase: effectiveOrigin,
         });
 
         const response = jsonResponse({ streams }, {
@@ -283,8 +288,10 @@ export default {
         const streams = await aggregateStreams({
           mediaInfo,
           config,
-          proxyBase: effectiveOrigin,
+          proxyBase: externalProxyBase,
           originBase: effectiveOrigin,
+          videoProxyBase: externalProxyBase,
+          subProxyBase: effectiveOrigin,
         });
 
         const subtitles = [];

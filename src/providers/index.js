@@ -27,7 +27,14 @@ function matchesRequestedLanguage(audioLanguage, requestedLanguages = ['all']) {
   return requestedLanguages.some(lang => lower === lang || lower.startsWith(lang) || lang.startsWith(lower.slice(0, 3)));
 }
 
-async function aggregateStreams({ mediaInfo, config = {}, proxyBase = null, originBase = null }) {
+async function aggregateStreams({
+  mediaInfo,
+  config = {},
+  proxyBase = null,
+  originBase = null,
+  videoProxyBase = undefined,
+  subProxyBase = undefined,
+}) {
   if (!mediaInfo) return [];
 
   const requestedLanguages = Array.isArray(config.languages) && config.languages.length > 0
@@ -73,6 +80,8 @@ async function aggregateStreams({ mediaInfo, config = {}, proxyBase = null, orig
 
   const userSubs = config.subs || config.preferredSubs || ['eng'];
   const effectiveProxyBase = originBase || proxyBase;
+  const resolvedVideoProxyBase = videoProxyBase !== undefined ? videoProxyBase : effectiveProxyBase;
+  const resolvedSubProxyBase = subProxyBase !== undefined ? subProxyBase : effectiveProxyBase;
 
   const byLang = new Map();
   for (const s of rawStreams) {
@@ -95,6 +104,8 @@ async function aggregateStreams({ mediaInfo, config = {}, proxyBase = null, orig
 
       const formatted = formatMovieBoxStream(picked, mediaInfo, {
         proxyBase: effectiveProxyBase,
+        videoProxyBase: resolvedVideoProxyBase,
+        subProxyBase: resolvedSubProxyBase,
         subs: userSubs,
       });
       formatted._meta = {
@@ -109,6 +120,8 @@ async function aggregateStreams({ mediaInfo, config = {}, proxyBase = null, orig
       const fallback = langStreams[0];
       const formatted = formatMovieBoxStream(fallback, mediaInfo, {
         proxyBase: effectiveProxyBase,
+        videoProxyBase: resolvedVideoProxyBase,
+        subProxyBase: resolvedSubProxyBase,
         subs: userSubs,
       });
       formatted._meta = {
@@ -123,9 +136,23 @@ async function aggregateStreams({ mediaInfo, config = {}, proxyBase = null, orig
   return sortStreams(formattedStreams, config.sort || 'english_first');
 }
 
-async function debugAggregateStreams({ mediaInfo, config = {}, proxyBase = null, originBase = null }) {
+async function debugAggregateStreams({
+  mediaInfo,
+  config = {},
+  proxyBase = null,
+  originBase = null,
+  videoProxyBase = undefined,
+  subProxyBase = undefined,
+}) {
   const t0 = Date.now();
-  const streams = await aggregateStreams({ mediaInfo, config, proxyBase, originBase });
+  const streams = await aggregateStreams({
+    mediaInfo,
+    config,
+    proxyBase,
+    originBase,
+    videoProxyBase,
+    subProxyBase,
+  });
   return {
     resolvedMedia: mediaInfo,
     streams,

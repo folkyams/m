@@ -156,6 +156,12 @@ function formatMovieBoxStream(stream = {}, mediaInfo = {}, options = {}) {
   const preferredSubs = userSubs.map(toIso6392).filter(Boolean);
   if (preferredSubs.length === 0) preferredSubs.push('eng');
   const rawProxyBase = options.proxyBase ? String(options.proxyBase).trim().replace(/\/+$/, '') : null;
+  const videoProxyBase = options.videoProxyBase !== undefined
+    ? (options.videoProxyBase ? String(options.videoProxyBase).trim().replace(/\/+$/, '') : null)
+    : rawProxyBase;
+  const subProxyBase = options.subProxyBase !== undefined
+    ? (options.subProxyBase ? String(options.subProxyBase).trim().replace(/\/+$/, '') : null)
+    : rawProxyBase;
   const headers = stream.headers || {};
 
   const matchedSubtitles = [];
@@ -170,8 +176,8 @@ function formatMovieBoxStream(stream = {}, mediaInfo = {}, options = {}) {
 
     seenSubUrls.add(sub.url);
     const label = sub.label || normalizeLanguageName(isoCode);
-    const finalSubUrl = rawProxyBase
-      ? `${rawProxyBase}/sub-proxy/sub.vtt?url=${encodeURIComponent(sub.url)}`
+    const finalSubUrl = subProxyBase
+      ? `${subProxyBase}/sub-proxy/sub.vtt?url=${encodeURIComponent(sub.url)}`
       : sub.url;
 
     matchedSubtitles.push({
@@ -208,12 +214,12 @@ function formatMovieBoxStream(stream = {}, mediaInfo = {}, options = {}) {
 
   const title = `${line1}\n${line2}\n${line3}`;
 
-  const finalUrl = rawProxyBase
-    ? `${rawProxyBase}/proxy/video?d=${encodeProxyData({ url: stream.streamUrl, headers })}`
+  const finalUrl = videoProxyBase
+    ? `${videoProxyBase}/proxy/video?d=${encodeProxyData({ url: stream.streamUrl, headers })}`
     : stream.streamUrl;
 
   const behaviorHints = { notWebReady: true };
-  if (!rawProxyBase && Object.keys(headers).length > 0) {
+  if (!videoProxyBase && Object.keys(headers).length > 0) {
     behaviorHints.proxyHeaders = { request: headers };
   }
 

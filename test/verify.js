@@ -69,6 +69,21 @@ async function run() {
   assert.strictEqual(lines[2], '1.27mbps • 600MB • Nuvibox');
   assert(formatted.url.startsWith('https://nuvibox.example.com/proxy/video?d='));
   assert(formatted.subtitles[0].url.startsWith('https://nuvibox.example.com/sub-proxy/sub.vtt?'));
+
+  const directFormatted = formatMovieBoxStream(
+    {
+      streamUrl: 'https://cdn.example.com/twd.mp4',
+      audioLanguage: 'English',
+      quality: '1080p',
+      subtitles: [{ url: 'https://cdn.example.com/en.srt', lang: 'en', label: 'English' }],
+      headers: { Referer: 'https://123moviesfree.club/', Origin: 'https://123moviesfree.club' },
+    },
+    { title: 'The Walking Dead', mediaType: 'series', season: 1, episode: 1 },
+    { videoProxyBase: null, subProxyBase: 'https://nuvibox.example.com', subs: ['eng'] }
+  );
+  assert.strictEqual(directFormatted.url, 'https://cdn.example.com/twd.mp4');
+  assert.strictEqual(directFormatted.behaviorHints.proxyHeaders.request.Referer, 'https://123moviesfree.club/');
+  assert(directFormatted.subtitles[0].url.startsWith('https://nuvibox.example.com/sub-proxy/sub.vtt?'));
   console.log('✓ 3-line Nuvibox formatting passed');
 
   // 4. Live HTTP integration (configure, logo, manifest, TV series, movie, /proxy/video Range, /sub-proxy)
