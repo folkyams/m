@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Nuvibox — Stremio &amp; Nuvio Addon</title>
+  <link rel="icon" type="image/png" href="/mblogo_clear.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #080808;
+      --surface-elevated: #111111;
+      --surface-hover: #181818;
+      --border: rgba(255, 255, 255, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.28);
+      --text: #ffffff;
+      --text-muted: #a3a3a3;
+      --text-dim: #737373;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 44px 16px 64px;
+      overflow-x: hidden;
+    }
+
+    button,
+    a,
+    .pill-check {
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      cursor: pointer;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+    }
+
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-logo {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
+      display: block;
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 18px rgba(255, 255, 255, 0.14));
+    }
+
+    .brand-heading {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 3px;
+    }
+
+    .brand-title {
+      font-size: 2rem;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: #ffffff;
+    }
+
+    .brand-tag {
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+    }
+
+    .subtitle {
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      line-height: 1.5;
+      max-width: 480px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      margin-bottom: 14px;
+      transition: border-color 0.16s ease;
+    }
+
+    .card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 4px;
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: #ffffff;
+    }
+
+    .card-desc {
+      color: var(--text-muted);
+      font-size: 0.82rem;
+      margin-bottom: 15px;
+      line-height: 1.45;
+    }
+
+    .pill-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill-check {
+      background: transparent;
+      border: none;
+      padding: 0;
+      user-select: none;
+    }
+
+    .pill-label {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    }
+
+    .pill-check:hover .pill-label {
+      background: var(--surface-hover);
+      color: #ffffff;
+      border-color: var(--border-strong);
+    }
+
+    .pill-check.included .pill-label {
+      background: #ffffff;
+      border-color: #ffffff;
+      color: #000000;
+      font-weight: 700;
+    }
+
+    .pill-check:focus-visible .pill-label {
+      outline: 2px solid #ffffff;
+      outline-offset: 2px;
+    }
+
+    .select-container {
+      position: relative;
+      width: 100%;
+    }
+
+    .custom-select {
+      width: 100%;
+      background: var(--surface-elevated);
+      color: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 40px 12px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      appearance: none;
+      -webkit-appearance: none;
+      outline: none;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .custom-select:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .custom-select:focus {
+      border-color: #ffffff;
+    }
+
+    .custom-select option {
+      background: #0a0a0a;
+      color: #ffffff;
+    }
+
+    .select-arrow {
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      pointer-events: none;
+      color: var(--text-muted);
+      display: flex;
+    }
+
+    .actions-card {
+      background: #050505;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .url-box {
+      display: flex;
+      align-items: center;
+      background: #000000;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 13px;
+      margin-bottom: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      color: #ffffff;
+      word-break: break-all;
+      min-height: 42px;
+    }
+
+    .btn-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn-primary {
+      background: #ffffff;
+      color: #000000;
+      font-weight: 700;
+    }
+
+    .btn-primary:hover {
+      background: #e5e5e5;
+      transform: translateY(-1px);
+    }
+
+    .btn-secondary {
+      background: var(--surface-elevated);
+      color: #ffffff;
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: var(--surface-hover);
+      border-color: var(--border-strong);
+    }
+
+    .footer {
+      text-align: center;
+      margin-top: 26px;
+      color: var(--text-dim);
+      font-size: 0.78rem;
+      letter-spacing: 0.02em;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 32px 14px 48px;
+      }
+
+      .btn-group {
+        grid-template-columns: 1fr;
+      }
+
+      .btn {
+        min-height: 46px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand-mark">
+        <img src="/mblogo_clear.png" alt="Nuvibox logo" class="brand-logo">
+        <div class="brand-heading">
+          <h1 class="brand-title">Nuvibox</h1>
+          <span class="brand-tag">Stremio &amp; Nuvio Addon</span>
+        </div>
+      </div>
+      <p class="subtitle">Fast movies &amp; TV series streaming with multi-language audio tracks, WebVTT subtitles, and zero-buffering proxy.</p>
+    </header>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Audio Languages</div>
+      </div>
+      <div class="card-desc">Show all available audio tracks or filter to specific languages.</div>
+      <div class="pill-grid" id="audioLangsGroup">
+        <button type="button" class="pill-check included" data-lang="all" aria-pressed="true"><span class="pill-label">All Languages</span></button>
+        <button type="button" class="pill-check" data-lang="english" aria-pressed="false"><span class="pill-label">English</span></button>
+        <button type="button" class="pill-check" data-lang="hindi" aria-pressed="false"><span class="pill-label">Hindi</span></button>
+        <button type="button" class="pill-check" data-lang="spanish" aria-pressed="false"><span class="pill-label">Spanish</span></button>
+        <button type="button" class="pill-check" data-lang="portuguese" aria-pressed="false"><span class="pill-label">Portuguese</span></button>
+        <button type="button" class="pill-check" data-lang="french" aria-pressed="false"><span class="pill-label">French</span></button>
+        <button type="button" class="pill-check" data-lang="japanese" aria-pressed="false"><span class="pill-label">Japanese</span></button>
+        <button type="button" class="pill-check" data-lang="tamil" aria-pressed="false"><span class="pill-label">Tamil</span></button>
+        <button type="button" class="pill-check" data-lang="telugu" aria-pressed="false"><span class="pill-label">Telugu</span></button>
+        <button type="button" class="pill-check" data-lang="korean" aria-pressed="false"><span class="pill-label">Korean</span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Preferred Subtitle Languages</div>
+      </div>
+      <div class="card-desc">Select subtitle tracks to attach to streams when available.</div>
+      <div class="pill-grid" id="subLangsGroup">
+        <button type="button" class="pill-check included" data-sub="eng" aria-pressed="true"><span class="pill-label">English</span></button>
+        <button type="button" class="pill-check" data-sub="spa" aria-pressed="false"><span class="pill-label">Español</span></button>
+        <button type="button" class="pill-check" data-sub="fre" aria-pressed="false"><span class="pill-label">Français</span></button>
+        <button type="button" class="pill-check" data-sub="ger" aria-pressed="false"><span class="pill-label">Deutsch</span></button>
+        <button type="button" class="pill-check" data-sub="ita" aria-pressed="false"><span class="pill-label">Italiano</span></button>
+        <button type="button" class="pill-check" data-sub="por" aria-pressed="false"><span class="pill-label">Português</span></button>
+        <button type="button" class="pill-check" data-sub="ara" aria-pressed="false"><span class="pill-label">العربية</span></button>
+        <button type="button" class="pill-check" data-sub="rus" aria-pressed="false"><span class="pill-label">Русский</span></button>
+        <button type="button" class="pill-check" data-sub="hin" aria-pressed="false"><span class="pill-label">हिन्दी</span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Video Qualities</div>
+      </div>
+      <div class="card-desc">Select which resolutions to include (falls back to best available if absent).</div>
+      <div class="pill-grid" id="qualitiesGroup">
+        <button type="button" class="pill-check" data-quality="2160p" aria-pressed="false"><span class="pill-label">4K / 2160p</span></button>
+        <button type="button" class="pill-check included" data-quality="1080p" aria-pressed="true"><span class="pill-label">1080p HD</span></button>
+        <button type="button" class="pill-check included" data-quality="720p" aria-pressed="true"><span class="pill-label">720p HD</span></button>
+        <button type="button" class="pill-check" data-quality="480p" aria-pressed="false"><span class="pill-label">480p SD</span></button>
+        <button type="button" class="pill-check" data-quality="360p" aria-pressed="false"><span class="pill-label">360p SD</span></button>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-header">
+        <div class="card-title">Stream Sorting</div>
+      </div>
+      <div class="card-desc">Choose how stream results are ordered.</div>
+      <div class="select-container">
+        <select id="sortSelect" class="custom-select" aria-label="Stream Sorting">
+          <option value="english_first">English First (Highest Quality)</option>
+          <option value="quality_desc">Highest Quality First</option>
+          <option value="quality_asc">Lowest Quality First</option>
+          <option value="bitrate_desc">Highest Bitrate First</option>
+        </select>
+        <div class="select-arrow">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </div>
+      </div>
+    </section>
+
+    <section class="card actions-card">
+      <div class="card-header">
+        <div class="card-title">Install Nuvibox</div>
+      </div>
+      <div class="card-desc">Copy your manifest URL or install directly into Stremio.</div>
+      <div class="url-box" id="manifestUrlDisplay">...</div>
+      <div class="btn-group">
+        <button type="button" class="btn btn-secondary" id="btnCopy">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+          </svg>
+          <span id="btnCopyText">Copy Manifest URL</span>
+        </button>
+
+        <a class="btn btn-primary" id="btnInstall" href="#">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+          </svg>
+          Install in Stremio
+        </a>
+      </div>
+    </section>
+
+    <div class="footer">Nuvibox &bull; Movies &amp; TV Series</div>
+  </div>
+
+  <script>
+    const PRELOADED_CONFIG = /*__INITIAL_CONFIG__*/ null;
+
+    const state = {
+      languages: ['all'],
+      subs: ['eng'],
+      qualities: ['1080p', '720p'],
+      timeout: 25,
+      sort: 'english_first',
+    };
+
+    function loadConfig(config) {
+      if (!config || typeof config !== 'object') return;
+      if (Array.isArray(config.languages) && config.languages.length > 0) {
+        state.languages = [...new Set(config.languages.map(l => String(l).toLowerCase().trim()).filter(Boolean))];
+      }
+      if (Array.isArray(config.subs) && config.subs.length > 0) {
+        state.subs = [...new Set(config.subs.map(s => String(s).toLowerCase().trim()).filter(Boolean))];
+      }
+      if (Array.isArray(config.qualities) && config.qualities.length > 0) {
+        state.qualities = [...new Set(config.qualities.map(q => String(q).toLowerCase().trim()).filter(Boolean))];
+      }
+      if (typeof config.timeout === 'number' && !isNaN(config.timeout)) {
+        state.timeout = Math.round(config.timeout);
+      }
+      if (typeof config.sort === 'string' && config.sort.trim()) {
+        state.sort = config.sort.trim().toLowerCase();
+      }
+      syncUI();
+    }
+
+    function syncUI() {
+      document.querySelectorAll('#audioLangsGroup .pill-check').forEach(pill => {
+        const l = pill.getAttribute('data-lang');
+        const active = state.languages.includes(l);
+        pill.classList.toggle('included', active);
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('#subLangsGroup .pill-check').forEach(pill => {
+        const s = pill.getAttribute('data-sub');
+        const active = state.subs.includes(s);
+        pill.classList.toggle('included', active);
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      document.querySelectorAll('#qualitiesGroup .pill-check').forEach(pill => {
+        const q = pill.getAttribute('data-quality');
+        const active = state.qualities.includes(q);
+        pill.classList.toggle('included', active);
+        pill.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      const sortSelect = document.getElementById('sortSelect');
+      if (sortSelect) sortSelect.value = state.sort || 'english_first';
+      updateUrls();
+    }
+
+    function encodeCompactState() {
+      const parts = [];
+      const cleanSubs = [...new Set(state.subs)].sort();
+      if (!(cleanSubs.length === 1 && cleanSubs[0] === 'eng') && cleanSubs.length > 0) {
+        parts.push(`subs=${cleanSubs.join(',')}`);
+      }
+      const cleanQualities = [...new Set(state.qualities)].sort();
+      if (!(cleanQualities.length === 2 && cleanQualities[0] === '1080p' && cleanQualities[1] === '720p') && cleanQualities.length > 0) {
+        parts.push(`qualities=${cleanQualities.join(',')}`);
+      }
+      const cleanLangs = [...new Set(state.languages)].sort();
+      if (!(cleanLangs.length === 1 && cleanLangs[0] === 'all') && cleanLangs.length > 0) {
+        parts.push(`langs=${cleanLangs.join(',')}`);
+      }
+      const timeout = Math.round(state.timeout || 25);
+      if (timeout !== 25) {
+        parts.push(`timeout=${timeout}`);
+      }
+      if (state.sort && state.sort !== 'english_first') {
+        parts.push(`sort=${state.sort}`);
+      }
+      return parts.join('|');
+    }
+
+    function updateUrls() {
+      const origin = window.location.origin;
+      const compact = encodeCompactState();
+      const manifestUrl = compact ? `${origin}/c/${compact}/manifest.json` : `${origin}/manifest.json`;
+      document.getElementById('manifestUrlDisplay').textContent = manifestUrl;
+      document.getElementById('btnInstall').href = manifestUrl.replace(/^https?:\/\//, 'stremio://');
+    }
+
+    document.querySelectorAll('#audioLangsGroup .pill-check').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const lang = pill.getAttribute('data-lang');
+        if (lang === 'all') {
+          state.languages = ['all'];
+        } else {
+          state.languages = state.languages.filter(l => l !== 'all');
+          const idx = state.languages.indexOf(lang);
+          if (idx !== -1) {
+            state.languages.splice(idx, 1);
+          } else {
+            state.languages.push(lang);
+          }
+          if (state.languages.length === 0) state.languages = ['all'];
+        }
+        syncUI();
+      });
+    });
+
+    document.querySelectorAll('#subLangsGroup .pill-check').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const sub = pill.getAttribute('data-sub');
+        const idx = state.subs.indexOf(sub);
+        if (idx !== -1) {
+          if (state.subs.length > 1) state.subs.splice(idx, 1);
+          else return;
+        } else {
+          state.subs.push(sub);
+        }
+        syncUI();
+      });
+    });
+
+    document.querySelectorAll('#qualitiesGroup .pill-check').forEach(pill => {
+      pill.addEventListener('click', () => {
+        const q = pill.getAttribute('data-quality');
+        const idx = state.qualities.indexOf(q);
+        if (idx !== -1) {
+          if (state.qualities.length > 1) state.qualities.splice(idx, 1);
+          else return;
+        } else {
+          state.qualities.push(q);
+        }
+        syncUI();
+      });
+    });
+
+    document.getElementById('sortSelect')?.addEventListener('change', (e) => {
+      state.sort = e.target.value;
+      updateUrls();
+    });
+
+    document.getElementById('btnCopy')?.addEventListener('click', () => {
+      const manifestUrl = document.getElementById('manifestUrlDisplay').textContent;
+      navigator.clipboard.writeText(manifestUrl).then(() => {
+        const textSpan = document.getElementById('btnCopyText');
+        const orig = textSpan.textContent;
+        textSpan.textContent = 'Copied to Clipboard!';
+        setTimeout(() => { textSpan.textContent = orig; }, 2000);
+      });
+    });
+
+    if (PRELOADED_CONFIG) loadConfig(PRELOADED_CONFIG);
+    else syncUI();
+  </script>
+</body>
+
+</html>
