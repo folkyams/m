@@ -10,7 +10,7 @@ const VALID_QUALITIES = ['2160p', '1080p', '720p', '480p', '360p'];
 const DEFAULT_SETTINGS = {
   subs: ['eng'],
   qualities: ['1080p', '720p'],
-  languages: ['all'],
+  languages: ['english'],
   timeout: 25,
   sort: 'english_first',
 };

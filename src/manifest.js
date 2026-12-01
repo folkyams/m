@@ -5,7 +5,7 @@ function createManifest(_config = {}, origin = '') {
     id: 'community.nuvibox.addon',
     version: '1.0.0',
     name: 'Nuvibox',
-    description: 'Nuvibox — Movies & TV Series streams with multi-language audio, subtitles, and zero-buffering streaming proxy.',
+    description: 'Watch Movies & TV Shows for free!',
     logo: origin ? `${origin}/mblogo_clear.png` : undefined,
     resources: [
       {

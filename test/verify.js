@@ -33,8 +33,8 @@ async function run() {
   assert.deepStrictEqual(manifest.idPrefixes, ['tt']);
   console.log('✓ Manifest validation passed');
 
-  // 3. 3-line stream formatting
-  console.log('\n[Test 3] 3-line Nuvibox multi-language formatting...');
+  // 3. 2-line stream formatting
+  console.log('\n[Test 3] 2-line Nuvibox multi-language formatting...');
   const formatted = formatMovieBoxStream(
     {
       streamUrl: 'https://cdn.example.com/twd.mp4',
@@ -57,16 +57,15 @@ async function run() {
     },
     { proxyBase: 'https://nuvibox.example.com', subs: ['eng'] }
   );
-  assert.strictEqual(formatted.name, 'The Walking Dead Season 1 Episode 1 • 1080p HD • English');
+  assert.strictEqual(formatted.name, 'The Walking Dead S1-E1 • 1080p HD • English');
   assert.strictEqual(formatted.subtitles.length, 1, 'Only English subtitle must be kept when subs=["eng"]');
   assert.strictEqual(formatted.subtitles[0].lang, 'eng');
   assert.strictEqual(formatted.subtitles[0].label, 'English');
   assert.strictEqual(formatted.subtitles[0].default, true);
   const lines = formatted.title.split('\n');
-  assert.strictEqual(lines.length, 3);
-  assert.strictEqual(lines[0], 'Nuvibox');
-  assert.strictEqual(lines[1], '1080p HD • English • Sub: Eng');
-  assert.strictEqual(lines[2], '1.27mbps • 600MB • Nuvibox');
+  assert.strictEqual(lines.length, 2);
+  assert.strictEqual(lines[0], '1080p HD • English • Sub: Eng');
+  assert.strictEqual(lines[1], '1.27mbps • 600MB • Nuvibox');
   assert(formatted.url.startsWith('https://nuvibox.example.com/proxy/video?d='));
   assert(formatted.subtitles[0].url.startsWith('https://nuvibox.example.com/sub-proxy/sub.vtt?'));
 
@@ -84,7 +83,7 @@ async function run() {
   assert.strictEqual(directFormatted.url, 'https://cdn.example.com/twd.mp4');
   assert.strictEqual(directFormatted.behaviorHints.proxyHeaders.request.Referer, 'https://123moviesfree.club/');
   assert(directFormatted.subtitles[0].url.startsWith('https://nuvibox.example.com/sub-proxy/sub.vtt?'));
-  console.log('✓ 3-line Nuvibox formatting passed');
+  console.log('✓ 2-line Nuvibox formatting passed');
 
   // 4. Live HTTP integration (configure, logo, manifest, TV series, movie, /proxy/video Range, /sub-proxy)
   const srv = await new Promise(resolve => {
@@ -119,8 +118,8 @@ async function run() {
     assert.strictEqual(twdRes.status, 200);
     const twdJson = await twdRes.json();
     assert(Array.isArray(twdJson.streams) && twdJson.streams.length > 0, 'Must return TWD S1E1 streams');
-    assert(twdJson.streams[0].name.startsWith('The Walking Dead'), 'Stream name must start with item title');
-    assert(twdJson.streams[0].title.startsWith('Nuvibox\n'), 'Stream title line 1 must be Nuvibox');
+    assert(twdJson.streams[0].name.startsWith('The Walking Dead S1-E1'), 'Stream name must start with item title and S1-E1');
+    assert(!twdJson.streams[0].title.startsWith('Nuvibox\n'), 'Stream title must not start with Nuvibox line');
     assert(twdJson.streams[0].title.includes('• Nuvibox'), 'Stream title must end with Nuvibox');
 
     const playable = twdJson.streams.find(s => s.url && s.url.includes('/proxy/video?d='));

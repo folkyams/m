@@ -142,15 +142,14 @@ function formatMovieBoxStream(stream = {}, mediaInfo = {}, options = {}) {
   } else {
     const hasSeasonInTitle = new RegExp(`\\bSeason\\s*${season}\\b`, 'i').test(baseTitle);
     itemLabel = hasSeasonInTitle
-      ? `${baseTitle} Episode ${episode}`
-      : `${baseTitle} Season ${season} Episode ${episode}`;
+      ? `${baseTitle} E${episode}`
+      : `${baseTitle} S${season}-E${episode}`;
     if (episodeTitle && String(episodeTitle).trim()) {
       itemLabel += ` - "${String(episodeTitle).trim()}"`;
     }
   }
 
   const name = `${itemLabel} • ${resolution} • ${audioLang}`;
-  const line1 = 'Nuvibox';
 
   const userSubs = Array.isArray(options.subs) && options.subs.length > 0 ? options.subs : ['eng'];
   const preferredSubs = userSubs.map(toIso6392).filter(Boolean);
@@ -212,7 +211,7 @@ function formatMovieBoxStream(stream = {}, mediaInfo = {}, options = {}) {
   const sizeStr = formatSizeMbGb(stream.sizeBytes);
   const line3 = [bitrateStr, sizeStr, 'Nuvibox'].filter(Boolean).join(' • ');
 
-  const title = `${line1}\n${line2}\n${line3}`;
+  const title = [line2, line3].filter(Boolean).join('\n');
 
   const finalUrl = videoProxyBase
     ? `${videoProxyBase}/proxy/video?d=${encodeProxyData({ url: stream.streamUrl, headers })}`
