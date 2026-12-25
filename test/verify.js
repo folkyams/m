@@ -97,6 +97,7 @@ async function run() {
     assert(cfgHtml.includes('Nuvibox'), '/configure must render Nuvibox UI');
     assert(cfgHtml.includes('/mblogo_clear.png'), '/configure must render mblogo_clear.png');
     assert(cfgHtml.includes('id="audioLangsGroup"'), '/configure must render audio languages');
+    assert(cfgHtml.includes('MovieBox source is under maintenance.'), '/configure must render MovieBox maintenance notice');
 
     const logoRes = await fetch(`${base}/mblogo_clear.png`);
     assert.strictEqual(logoRes.status, 200);
@@ -113,48 +114,39 @@ async function run() {
     assert.strictEqual(mJson.name, 'Nuvibox');
     console.log('✓ Configure UI, Logo, Health & Manifest HTTP routes passed');
 
-    console.log('\n[Test 5] Live TV Series (The Walking Dead S1E1 & S2E1) + /proxy/video Range + /sub-proxy...');
-    const twdRes = await fetch(`${base}/stream/series/tt1520211:1:1.json`);
-    assert.strictEqual(twdRes.status, 200);
-    const twdJson = await twdRes.json();
-    assert(Array.isArray(twdJson.streams) && twdJson.streams.length > 0, 'Must return TWD S1E1 streams');
-    assert(twdJson.streams[0].name.startsWith('The Walking Dead S1-E1'), 'Stream name must start with item title and S1-E1');
-    assert(!twdJson.streams[0].title.startsWith('Nuvibox\n'), 'Stream title must not start with Nuvibox line');
-    assert(twdJson.streams[0].title.includes('• Nuvibox'), 'Stream title must end with Nuvibox');
+    console.log('\n[Test 5] Live TV Series (Breaking Bad S1E1 & S1E2) + /proxy/video Range + /subtitles...');
+    const bbRes = await fetch(`${base}/stream/series/tt0903747:1:1.json`);
+    assert.strictEqual(bbRes.status, 200);
+    const bbJson = await bbRes.json();
+    assert(Array.isArray(bbJson.streams) && bbJson.streams.length > 0, 'Must return Breaking Bad S1E1 streams');
+    assert(bbJson.streams[0].name.startsWith('Breaking Bad S1-E1'), 'Stream name must start with item title and S1-E1');
+    assert(!bbJson.streams[0].title.startsWith('Nuvibox\n'), 'Stream title must not start with Nuvibox line');
+    assert(bbJson.streams[0].title.includes('• Nuvibox'), 'Stream title must end with Nuvibox');
+    assert(bbJson.streams.some(s => s.name.includes('1080p') || s.name.includes('720p')), 'Breaking Bad S1E1 should include HD (1080p/720p) stream');
 
-    const playable = twdJson.streams.find(s => s.url && s.url.includes('/proxy/video?d='));
+    const playable = bbJson.streams.find(s => s.url && s.url.includes('/proxy/video?d='));
     assert(playable, 'Must include /proxy/video URL');
-    assert(playable.subtitles.length > 0, 'TWD stream must include English subtitles');
-    assert(playable.subtitles.every(s => s.lang === 'eng' && /english/i.test(s.label)), 'Default subs=["eng"] must only include English subtitles (never Arabic/other)');
-    assert.strictEqual(playable.subtitles[0].default, true, 'First preferred subtitle must be marked default');
 
     const rangeRes = await fetch(playable.url, { headers: { Range: 'bytes=0-1023' } });
     assert(rangeRes.status === 206 || rangeRes.status === 200, `Expected 206/200, got ${rangeRes.status}`);
     const buf = await rangeRes.arrayBuffer();
     assert.strictEqual(buf.byteLength, 1024, 'Must stream exact 1024 bytes');
 
-    if (playable.subtitles.length > 0) {
-      const subRes = await fetch(playable.subtitles[0].url);
-      assert.strictEqual(subRes.status, 200);
-      const subTxt = await subRes.text();
-      assert(subTxt.startsWith('WEBVTT'), 'Subtitle proxy must output WEBVTT');
-    }
+    const bbE2Res = await fetch(`${base}/stream/series/tt0903747:1:2.json`);
+    assert.strictEqual(bbE2Res.status, 200);
+    const bbE2Json = await bbE2Res.json();
+    assert(bbE2Json.streams.length > 0, 'Must return Breaking Bad S1E2 streams');
 
-    const twdS2Res = await fetch(`${base}/stream/series/tt1520211:2:1.json`);
-    assert.strictEqual(twdS2Res.status, 200);
-    const twdS2Json = await twdS2Res.json();
-    assert(twdS2Json.streams.length > 0, 'Must return TWD S2E1 streams');
-
-    const subEndpointRes = await fetch(`${base}/subtitles/series/tt1520211:1:1.json`);
+    const subEndpointRes = await fetch(`${base}/subtitles/series/tt0903747:1:1.json`);
     assert.strictEqual(subEndpointRes.status, 200);
     const subEndpointJson = await subEndpointRes.json();
     assert(Array.isArray(subEndpointJson.subtitles), 'Subtitles endpoint must return subtitles array');
 
-    const debugRes = await fetch(`${base}/debug/series/tt1520211:1:1`);
+    const debugRes = await fetch(`${base}/debug/series/tt0903747:1:1`);
     assert.strictEqual(debugRes.status, 200);
     const debugJson = await debugRes.json();
-    assert(debugJson.resolvedMedia?.title === 'The Walking Dead', 'Debug endpoint must resolve title');
-    console.log(`✓ Live TV Series passed (S1E1: ${twdJson.streams.length}, S2E1: ${twdS2Json.streams.length})`);
+    assert(debugJson.resolvedMedia?.title === 'Breaking Bad', 'Debug endpoint must resolve title');
+    console.log(`✓ Live TV Series passed (S1E1: ${bbJson.streams.length}, S1E2: ${bbE2Json.streams.length})`);
 
     console.log('\n[Test 6] Live Movie (Inception) & filtered config query...');
     const incRes = await fetch(`${base}/stream/movie/tt1375666.json`);

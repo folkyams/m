@@ -1,4 +1,6 @@
-const moviebox = require('./moviebox');
+const vegamovies = require('./vegamovies');
+// MovieBox is temporarily paused due to upstream VIP/quality gating on guest tokens.
+// Keep moviebox.js intact for future re-enable.
 const { formatMovieBoxStream } = require('../utils/formatter');
 const { sortStreams } = require('../utils/sorter');
 const { cache } = require('../lib/cache');
@@ -23,8 +25,15 @@ function matchesRequestedLanguage(audioLanguage, requestedLanguages = ['all']) {
   if (!Array.isArray(requestedLanguages) || requestedLanguages.length === 0 || requestedLanguages.includes('all')) {
     return true;
   }
-  const lower = String(audioLanguage || '').trim().toLowerCase();
-  return requestedLanguages.some(lang => lower === lang || lower.startsWith(lang) || lang.startsWith(lower.slice(0, 3)));
+  const tokens = String(audioLanguage || '')
+    .toLowerCase()
+    .split(/[,/+&|;-]+/)
+    .map(t => t.trim())
+    .filter(Boolean);
+  if (tokens.length === 0) return false;
+  return requestedLanguages.some(lang =>
+    tokens.some(tok => tok === lang || tok.startsWith(lang) || lang.startsWith(tok.slice(0, 3)))
+  );
 }
 
 async function aggregateStreams({
@@ -42,19 +51,28 @@ async function aggregateStreams({
     : ['all'];
   const langScope = requestedLanguages.includes('all') ? 'all' : [...requestedLanguages].sort().join(',');
 
+  const rawQualities = Array.isArray(config.qualities) && config.qualities.length > 0
+    ? config.qualities
+    : ['1080p', '720p'];
+  const requestedQualities = [...new Set(rawQualities.map(q => String(q).toLowerCase()))]
+    .filter(q => VALID_QUALITIES.includes(q));
+  if (requestedQualities.length === 0) requestedQualities.push('1080p', '720p');
+  const qualScope = [...requestedQualities].sort().join(',');
+
   const effectiveTimeoutMs = getEffectiveTimeoutMs(config);
   const season = mediaInfo.season || 0;
   const episode = mediaInfo.episode || 0;
   const title = mediaInfo.title || mediaInfo.titles?.english || 'Unknown';
-  const cacheKey = `${mediaInfo.imdbId}:${mediaInfo.mediaType}:${season}:${episode}:${langScope}`;
+  const cacheKey = `${mediaInfo.imdbId}:${mediaInfo.mediaType}:${season}:${episode}:${langScope}:${qualScope}`;
 
   let rawStreams = cache.get(cacheKey);
   if (!rawStreams) {
     rawStreams = await withTimeout(
-      moviebox.fetchStreams({
+      vegamovies.fetchStreams({
         mediaInfo,
         titles: mediaInfo.searchTitles || [title],
         preferredLanguages: requestedLanguages,
+        preferredQualities: requestedQualities,
       }),
       effectiveTimeoutMs,
       'Nuvibox'
@@ -70,13 +88,6 @@ async function aggregateStreams({
   if (!Array.isArray(rawStreams) || rawStreams.length === 0) {
     return [];
   }
-
-  const rawQualities = Array.isArray(config.qualities) && config.qualities.length > 0
-    ? config.qualities
-    : ['1080p', '720p'];
-  const requestedQualities = [...new Set(rawQualities.map(q => String(q).toLowerCase()))]
-    .filter(q => VALID_QUALITIES.includes(q));
-  if (requestedQualities.length === 0) requestedQualities.push('1080p', '720p');
 
   const userSubs = config.subs || config.preferredSubs || ['eng'];
   const effectiveProxyBase = originBase || proxyBase;
