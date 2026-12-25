@@ -759,8 +759,9 @@ async function resolveVcloud(url, budget, trace = null) {
 
   const out = [];
   const seen = new Set();
+  const anchors = extractAnchors(html);
 
-  for (const { href, label } of extractAnchors(html)) {
+  for (const { href, label } of anchors) {
     if (BUTTON_JUNK_RE.test(href)) continue;
     const sName = serverNameOf(label, href);
     if (!sName) continue;
@@ -798,6 +799,20 @@ async function resolveVcloud(url, budget, trace = null) {
       seen.add(api);
       out.push({ name: 'PixelDrain', url: api });
     }
+  }
+
+  if (trace) {
+    trace.push({
+      step: 'vcloud:2:parsed',
+      htmlLen: html.length,
+      encoding: pageRes.headers?.get?.('content-encoding') || undefined,
+      anchors: anchors.length,
+      out: out.map(o => `${o.name}:${hostOf(o.url)}`),
+      sample: out.length === 0 ? anchors.slice(0, 8).map(a => `${a.label.slice(0, 30)}=>${hostOf(a.href)}`) : undefined,
+      title: out.length === 0 ? (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').trim().slice(0, 60) : undefined,
+      hasR2: out.length === 0 ? html.includes('r2.') : undefined,
+      snippet: out.length === 0 ? html.replace(/\s+/g, ' ').slice(0, 220) : undefined,
+    });
   }
 
   return out;
