@@ -767,32 +767,9 @@ async function resolveVcloud(url, budget, trace = null) {
     if (!sName) continue;
 
     if (sName === 'FSLv2' || sName === 'FSL') {
-      let finalUrl = href;
-      let trustOnCfChallenge = false;
-      if (!TRUSTED_CDN_RE.test(href) && budget.canSpend(1)) {
-        // vcloud serves non-R2 FSLv2 redirectors (e.g. p1.greenmotors.club) to datacenter IPs.
-        // Try unwrapping a 302 Location via raw socket first; if Cloudflare challenges our Worker IP,
-        // keep the mirror URL so the user's player can follow it directly from their home IP.
-        const redir = await budgetedFetch(budget, href, {
-          headers: browserHeaders(originOf(target)),
-          redirect: 'manual',
-        }, 5000, true, trace, 'fsl:unwrap');
-        if (redir) {
-          const loc = redir.headers?.get?.('location') || '';
-          const cfMit = redir.headers?.get?.('cf-mitigated') || '';
-          if (redir.status >= 301 && redir.status <= 308 && loc) {
-            const absLoc = loc.startsWith('http') ? loc : new URL(loc, href).toString();
-            finalUrl = absLoc;
-            if (trace) trace.push({ step: 'fsl:redirect', from: hostOf(href), to: hostOf(absLoc), status: redir.status });
-          } else if (redir.status === 403 && cfMit === 'challenge') {
-            trustOnCfChallenge = true;
-          }
-          try { redir.body?.cancel?.(); } catch {}
-        }
-      }
-      if (!seen.has(finalUrl)) {
-        seen.add(finalUrl);
-        out.push({ name: sName, url: finalUrl, trustOnCfChallenge });
+      if (!seen.has(href)) {
+        seen.add(href);
+        out.push({ name: sName, url: href });
       }
     } else if (sName === 'PixelDrain') {
       const api = pixelApiUrl(href);
@@ -968,10 +945,9 @@ async function resolveServerHref(href, budget, trace = null) {
   return [];
 }
 
-async function isMirrorAlive(url, budget, trace = null, allowCfChallenge = false) {
+async function isMirrorAlive(url, budget, trace = null) {
   if (!url || !url.startsWith('http')) return false;
   if (TRUSTED_CDN_RE.test(url)) return true;
-  if (allowCfChallenge) return true;
   if (!budget.canSpend(1)) return false;
 
   // Use standard fetch (NOT socketHttpRequest, which buffers the full body!)
@@ -1097,7 +1073,7 @@ async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, bu
     for (const mirror of mirrors) {
       if (!mirror?.url || seenUrls.has(mirror.url)) continue;
       seenUrls.add(mirror.url);
-      const alive = await isMirrorAlive(mirror.url, budget, trace, Boolean(mirror.trustOnCfChallenge));
+      const alive = await isMirrorAlive(mirror.url, budget, trace);
       if (!alive) continue;
 
       const qualityVal = group.qualityValue || 0;
@@ -1124,7 +1100,7 @@ async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, bu
       });
 
       // One verified trusted mirror per quality group is fast and avoids burning subrequests
-      if (TRUSTED_CDN_RE.test(mirror.url) || mirror.trustOnCfChallenge) break;
+      if (TRUSTED_CDN_RE.test(mirror.url)) break;
     }
   };
 
