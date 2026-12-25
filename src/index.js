@@ -214,7 +214,7 @@ export default {
       const cache = typeof caches !== 'undefined' && caches.default ? caches.default : null;
       const canonicalConfigStr = config ? encodeCompactConfig(config) : '';
       const cacheKey = new Request(
-        `https://internal-nuvibox-edge/v3/stream/${streamType}/${encodeURIComponent(rawId)}?origin=${encodeURIComponent(effectiveOrigin)}&vp=${encodeURIComponent(externalProxyBase || 'direct')}${canonicalConfigStr ? `&c=${encodeURIComponent(canonicalConfigStr)}` : ''}`
+        `https://internal-nuvibox-edge/v4/stream/${streamType}/${encodeURIComponent(rawId)}?origin=${encodeURIComponent(effectiveOrigin)}&vp=${encodeURIComponent(externalProxyBase || 'direct')}${canonicalConfigStr ? `&c=${encodeURIComponent(canonicalConfigStr)}` : ''}`
       );
 
       if (cache && request.method === 'GET') {

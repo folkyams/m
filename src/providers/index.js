@@ -1,6 +1,7 @@
 const vegamovies = require('./vegamovies');
-// MovieBox is temporarily paused due to upstream VIP/quality gating on guest tokens.
-// Keep moviebox.js intact for future re-enable.
+// Temporarily disable outbound stream fetching while sources are under maintenance.
+// Set MAINTENANCE_MODE = false to re-enable VegaMovies.
+const MAINTENANCE_MODE = true;
 const { formatMovieBoxStream } = require('../utils/formatter');
 const { sortStreams } = require('../utils/sorter');
 const { cache } = require('../lib/cache');
@@ -44,7 +45,7 @@ async function aggregateStreams({
   videoProxyBase = undefined,
   subProxyBase = undefined,
 }) {
-  if (!mediaInfo) return [];
+  if (!mediaInfo || MAINTENANCE_MODE) return [];
 
   const requestedLanguages = Array.isArray(config.languages) && config.languages.length > 0
     ? config.languages.map(l => String(l).trim().toLowerCase())
@@ -156,6 +157,16 @@ async function debugAggregateStreams({
   subProxyBase = undefined,
 }) {
   const t0 = Date.now();
+  if (MAINTENANCE_MODE) {
+    return {
+      resolvedMedia: mediaInfo,
+      streams: [],
+      totalStreams: 0,
+      rawCount: 0,
+      trace: [{ step: 'maintenance', active: true }],
+      totalTimeMs: Date.now() - t0,
+    };
+  }
   const debugTrace = [];
   const requestedLanguages = Array.isArray(config.languages) && config.languages.length > 0
     ? config.languages.map(l => String(l).trim().toLowerCase())

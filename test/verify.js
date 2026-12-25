@@ -97,7 +97,7 @@ async function run() {
     assert(cfgHtml.includes('Nuvibox'), '/configure must render Nuvibox UI');
     assert(cfgHtml.includes('/mblogo_clear.png'), '/configure must render mblogo_clear.png');
     assert(cfgHtml.includes('id="audioLangsGroup"'), '/configure must render audio languages');
-    assert(cfgHtml.includes('MovieBox source is under maintenance.'), '/configure must render MovieBox maintenance notice');
+    assert(cfgHtml.includes('Nuvibox is under maintenance.'), '/configure must render maintenance notice');
 
     const logoRes = await fetch(`${base}/mblogo_clear.png`);
     assert.strictEqual(logoRes.status, 200);
@@ -114,52 +114,28 @@ async function run() {
     assert.strictEqual(mJson.name, 'Nuvibox');
     console.log('✓ Configure UI, Logo, Health & Manifest HTTP routes passed');
 
-    console.log('\n[Test 5] Live TV Series (Breaking Bad S1E1 & S1E2) + /proxy/video Range + /subtitles...');
+    console.log('\n[Test 5] Maintenance mode returns empty streams & subtitles cleanly...');
     const bbRes = await fetch(`${base}/stream/series/tt0903747:1:1.json`);
     assert.strictEqual(bbRes.status, 200);
     const bbJson = await bbRes.json();
-    assert(Array.isArray(bbJson.streams) && bbJson.streams.length > 0, 'Must return Breaking Bad S1E1 streams');
-    assert(bbJson.streams[0].name.startsWith('Breaking Bad S1-E1'), 'Stream name must start with item title and S1-E1');
-    assert(!bbJson.streams[0].title.startsWith('Nuvibox\n'), 'Stream title must not start with Nuvibox line');
-    assert(bbJson.streams[0].title.includes('• Nuvibox'), 'Stream title must end with Nuvibox');
-    assert(bbJson.streams.some(s => s.name.includes('1080p') || s.name.includes('720p')), 'Breaking Bad S1E1 should include HD (1080p/720p) stream');
+    assert.deepStrictEqual(bbJson.streams, [], 'Maintenance mode must return empty streams array');
 
-    const playable = bbJson.streams.find(s => s.url && s.url.includes('/proxy/video?d='));
-    assert(playable, 'Must include /proxy/video URL');
-
-    const rangeRes = await fetch(playable.url, { headers: { Range: 'bytes=0-1023' } });
-    assert(rangeRes.status === 206 || rangeRes.status === 200, `Expected 206/200, got ${rangeRes.status}`);
-    const buf = await rangeRes.arrayBuffer();
-    assert.strictEqual(buf.byteLength, 1024, 'Must stream exact 1024 bytes');
-
-    const bbE2Res = await fetch(`${base}/stream/series/tt0903747:1:2.json`);
-    assert.strictEqual(bbE2Res.status, 200);
-    const bbE2Json = await bbE2Res.json();
-    assert(bbE2Json.streams.length > 0, 'Must return Breaking Bad S1E2 streams');
+    const incRes = await fetch(`${base}/stream/movie/tt1375666.json`);
+    assert.strictEqual(incRes.status, 200);
+    const incJson = await incRes.json();
+    assert.deepStrictEqual(incJson.streams, [], 'Maintenance mode must return empty streams array for movies');
 
     const subEndpointRes = await fetch(`${base}/subtitles/series/tt0903747:1:1.json`);
     assert.strictEqual(subEndpointRes.status, 200);
     const subEndpointJson = await subEndpointRes.json();
-    assert(Array.isArray(subEndpointJson.subtitles), 'Subtitles endpoint must return subtitles array');
+    assert.deepStrictEqual(subEndpointJson.subtitles, [], 'Subtitles endpoint must return empty array');
 
     const debugRes = await fetch(`${base}/debug/series/tt0903747:1:1`);
     assert.strictEqual(debugRes.status, 200);
     const debugJson = await debugRes.json();
     assert(debugJson.resolvedMedia?.title === 'Breaking Bad', 'Debug endpoint must resolve title');
-    console.log(`✓ Live TV Series passed (S1E1: ${bbJson.streams.length}, S1E2: ${bbE2Json.streams.length})`);
-
-    console.log('\n[Test 6] Live Movie (Inception) & filtered config query...');
-    const incRes = await fetch(`${base}/stream/movie/tt1375666.json`);
-    assert.strictEqual(incRes.status, 200);
-    const incJson = await incRes.json();
-    assert(incJson.streams.length > 0, 'Must return Inception streams');
-
-    const filteredRes = await fetch(`${base}/c/langs=english|qualities=1080p/stream/movie/tt1375666.json`);
-    assert.strictEqual(filteredRes.status, 200);
-    const filteredJson = await filteredRes.json();
-    assert(filteredJson.streams.length > 0, 'Filtered config must return English 1080p Inception stream');
-    assert(filteredJson.streams.every(s => s.name.includes('English') && s.name.includes('1080p')), 'Filtered stream must match English + 1080p');
-    console.log(`✓ Live Movie passed (${incJson.streams.length} default, ${filteredJson.streams.length} filtered)`);
+    assert.strictEqual(debugJson.totalStreams, 0, 'Debug endpoint must report 0 streams');
+    console.log('✓ Maintenance mode stream, subtitle, and debug checks passed');
   } finally {
     srv.close();
   }
