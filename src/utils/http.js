@@ -138,7 +138,7 @@ async function socketHttpRequest(connect, url, options = {}, timeoutMs = 8000, r
       headerMap.set(line.slice(0, colon).trim().toLowerCase(), line.slice(colon + 1).trim());
     }
 
-    if ([301, 302, 303, 307, 308].includes(status) && redirectsLeft > 0) {
+    if (options.redirect !== 'manual' && [301, 302, 303, 307, 308].includes(status) && redirectsLeft > 0) {
       const loc = headerMap.get('location');
       if (loc) {
         const nextUrl = new URL(loc, url).toString();
@@ -157,6 +157,7 @@ async function socketHttpRequest(connect, url, options = {}, timeoutMs = 8000, r
     return {
       ok: status >= 200 && status < 300,
       status,
+      url,
       headers: {
         get(name) {
           return headerMap.get(String(name || '').toLowerCase()) ?? null;
@@ -186,7 +187,12 @@ async function fetchWithoutCfHeader(url, options = {}, timeoutMs = 8000) {
       ...DEFAULT_BROWSER_HEADERS,
       ...(options.headers || {}),
     };
-    return socketHttpRequest(connect, url, { ...options, headers: mergedHeaders }, timeoutMs);
+    try {
+      return await socketHttpRequest(connect, url, { ...options, headers: mergedHeaders }, timeoutMs);
+    } catch {
+      // Fallback to standard fetch if raw socket is disallowed or fails
+      return fetchWithTimeout(url, options, timeoutMs);
+    }
   }
   return fetchWithTimeout(url, options, timeoutMs);
 }

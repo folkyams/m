@@ -188,6 +188,8 @@ async function handleDebug(req, res, config) {
       resolvedMedia: mediaInfo,
       streams: debugResult.streams,
       totalStreams: debugResult.totalStreams,
+      rawCount: debugResult.rawCount,
+      trace: debugResult.trace,
       totalTimeMs: Date.now() - t0,
     });
   } catch (err) {

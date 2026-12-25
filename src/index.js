@@ -176,6 +176,8 @@ export default {
           resolvedMedia: mediaInfo,
           streams: debugResult.streams,
           totalStreams: debugResult.totalStreams,
+          rawCount: debugResult.rawCount,
+          trace: debugResult.trace,
           totalTimeMs: Date.now() - t0,
         }, { 'Cache-Control': 'no-store' });
       } catch (err) {

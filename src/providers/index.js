@@ -156,18 +156,48 @@ async function debugAggregateStreams({
   subProxyBase = undefined,
 }) {
   const t0 = Date.now();
-  const streams = await aggregateStreams({
+  const debugTrace = [];
+  const requestedLanguages = Array.isArray(config.languages) && config.languages.length > 0
+    ? config.languages.map(l => String(l).trim().toLowerCase())
+    : ['all'];
+  const rawQualities = Array.isArray(config.qualities) && config.qualities.length > 0
+    ? config.qualities
+    : ['1080p', '720p'];
+  const requestedQualities = [...new Set(rawQualities.map(q => String(q).toLowerCase()))]
+    .filter(q => VALID_QUALITIES.includes(q));
+  if (requestedQualities.length === 0) requestedQualities.push('1080p', '720p');
+
+  const rawStreams = await vegamovies.fetchStreams({
     mediaInfo,
-    config,
-    proxyBase,
-    originBase,
-    videoProxyBase,
-    subProxyBase,
+    titles: mediaInfo.searchTitles || [mediaInfo.title || ''],
+    preferredLanguages: requestedLanguages,
+    preferredQualities: requestedQualities,
+    debugTrace,
   });
+  const effectiveProxyBase = originBase || proxyBase;
+  const resolvedVideoProxyBase = videoProxyBase !== undefined ? videoProxyBase : effectiveProxyBase;
+  const resolvedSubProxyBase = subProxyBase !== undefined ? subProxyBase : effectiveProxyBase;
+  const userSubs = config.subs || config.preferredSubs || ['eng'];
+
+  const filtered = rawStreams
+    .filter(s => s?.streamUrl && matchesRequestedLanguage(s.audioLanguage || 'English', requestedLanguages))
+    .map(s => {
+      const formatted = formatMovieBoxStream(s, mediaInfo, {
+        proxyBase: effectiveProxyBase,
+        videoProxyBase: resolvedVideoProxyBase,
+        subProxyBase: resolvedSubProxyBase,
+        subs: userSubs,
+      });
+      formatted._meta = { quality: s.quality, audioLanguage: s.audioLanguage, bandwidth: s.bandwidth };
+      return formatted;
+    });
+  const streams = sortStreams(filtered, config.sort || 'english_first');
   return {
     resolvedMedia: mediaInfo,
     streams,
     totalStreams: streams.length,
+    rawCount: rawStreams.length,
+    trace: debugTrace,
     totalTimeMs: Date.now() - t0,
   };
 }

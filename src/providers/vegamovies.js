@@ -265,19 +265,36 @@ function createBudget(max = MAX_SUBREQUESTS_PER_FETCH) {
   };
 }
 
-async function budgetedFetch(budget, url, options = {}, timeoutMs = 10000, useCfSocket = false) {
+async function budgetedFetch(budget, url, options = {}, timeoutMs = 10000, useCfSocket = true, trace = null, step = '') {
   if (budget && !budget.spend(1)) {
+    if (trace) trace.push({ step, host: hostOf(url), err: 'budget_exhausted' });
     return null;
   }
   const fn = useCfSocket ? fetchWithoutCfHeader : fetchWithTimeout;
   try {
-    return await fn(url, options, timeoutMs);
-  } catch {
+    const res = await fn(url, options, timeoutMs);
+    if (trace) {
+      trace.push({
+        step,
+        host: hostOf(url),
+        status: res.status,
+        cfMitigated: res.headers?.get?.('cf-mitigated') || undefined,
+      });
+    }
+    return res;
+  } catch (err) {
+    if (trace) {
+      trace.push({
+        step,
+        host: hostOf(url),
+        err: err?.message || String(err),
+      });
+    }
     return null;
   }
 }
 
-async function refreshDomains(budget) {
+async function refreshDomains(budget, trace = null) {
   const now = Date.now();
   if (domainState.everLoaded && now - domainState.checkedAt < DOMAIN_CACHE_TTL_MS) {
     return SITES;
@@ -285,7 +302,7 @@ async function refreshDomains(budget) {
   domainState.checkedAt = now;
   const res = await budgetedFetch(budget, FIREBASE_DOMAINS_URL, {
     headers: { Accept: 'application/json', 'User-Agent': BROWSER_UA },
-  }, 4500);
+  }, 4500, false, trace, 'firebase');
   if (!res || !res.ok) return SITES;
 
   try {
@@ -335,15 +352,18 @@ function normalizeLiveUrl(rawUrl, site) {
   return url;
 }
 
-async function tsSearchSite(site, query, budget) {
+async function tsSearchSite(site, query, budget, trace = null) {
   const url = `${site.base}/ts-search.php?q=${encodeURIComponent(query)}&page=1`;
   const headers = browserHeaders(`${site.base}/search.html?q=${encodeURIComponent(query)}`);
   for (let attempt = 0; attempt < 2; attempt++) {
-    const res = await budgetedFetch(budget, url, { headers }, 8000);
+    const res = await budgetedFetch(budget, url, { headers }, 8000, true, trace, `search:${site.id}`);
     if (!res) continue;
     if (!res.ok) continue;
     const text = await res.text().catch(() => '');
-    if (!text || isCfChallenge(res, text)) return [];
+    if (!text || isCfChallenge(res, text)) {
+      if (trace) trace.push({ step: `search:${site.id}`, host: hostOf(url), cfChallenge: true, sample: text.slice(0, 120) });
+      return [];
+    }
     try {
       const json = JSON.parse(text);
       const hits = Array.isArray(json?.hits) ? json.hits : [];
@@ -686,12 +706,15 @@ async function resolveGofile(url, budget) {
   return best;
 }
 
-async function resolveVcloud(url, budget) {
+async function resolveVcloud(url, budget, trace = null) {
   const headers = browserHeaders(null, { Cookie: 'xla=s4t' });
-  const first = await budgetedFetch(budget, url, { headers }, 10000);
+  const first = await budgetedFetch(budget, url, { headers }, 10000, true, trace, 'vcloud:1');
   if (!first || !first.ok) return [];
   const firstHtml = await first.text().catch(() => '');
-  if (!firstHtml || isCfChallenge(first, firstHtml)) return [];
+  if (!firstHtml || isCfChallenge(first, firstHtml)) {
+    if (trace) trace.push({ step: 'vcloud:1', host: hostOf(url), cfChallenge: true });
+    return [];
+  }
 
   const base = originOf(first.url || url);
   const dblRe = /var\s+url\s*=\s*atob\s*\(\s*atob\s*\(\s*['"]([^'"]+)['"]/;
@@ -710,7 +733,7 @@ async function resolveVcloud(url, budget) {
     const hopMatch = firstHtml.match(/<div[^>]*class=["'][^"']*main[^"']*["'][\s\S]*?<h4[^>]*>\s*<a[^>]+href=["']([^"']+)["']/i);
     if (hopMatch?.[1]) {
       const hopUrl = hopMatch[1].startsWith('http') ? hopMatch[1] : `${base}${hopMatch[1].startsWith('/') ? '' : '/'}${hopMatch[1]}`;
-      const hopRes = await budgetedFetch(budget, hopUrl, { headers: browserHeaders(base, { Cookie: 'xla=s4t' }) }, 10000);
+      const hopRes = await budgetedFetch(budget, hopUrl, { headers: browserHeaders(base, { Cookie: 'xla=s4t' }) }, 10000, true, trace, 'vcloud:hop');
       if (hopRes && hopRes.ok) {
         const hopHtml = await hopRes.text().catch(() => '');
         const dm = hopHtml.match(dblRe);
@@ -719,14 +742,20 @@ async function resolveVcloud(url, budget) {
     }
   }
 
-  if (!target || !target.startsWith('http')) return [];
+  if (!target || !target.startsWith('http')) {
+    if (trace) trace.push({ step: 'vcloud:no_target', host: hostOf(url) });
+    return [];
+  }
 
   const pageRes = await budgetedFetch(budget, target, {
     headers: browserHeaders(originOf(target), { Cookie: 'xla=s4t' }),
-  }, 10000);
+  }, 10000, true, trace, 'vcloud:2');
   if (!pageRes || !pageRes.ok) return [];
   const html = await pageRes.text().catch(() => '');
-  if (!html || isCfChallenge(pageRes, html)) return [];
+  if (!html || isCfChallenge(pageRes, html)) {
+    if (trace) trace.push({ step: 'vcloud:2', host: hostOf(target), cfChallenge: true });
+    return [];
+  }
 
   const out = [];
   const seen = new Set();
@@ -872,11 +901,11 @@ async function resolveFilepress(url, budget) {
   return null;
 }
 
-async function resolveServerHref(href, budget) {
+async function resolveServerHref(href, budget, trace = null) {
   if (!href || !href.startsWith('http') || DEAD_HOSTS_RE.test(href)) return [];
   const host = hostOf(href);
   try {
-    if (host.includes('vcloud')) return await resolveVcloud(href, budget);
+    if (host.includes('vcloud')) return await resolveVcloud(href, budget, trace);
     if (host.includes('fastdl')) {
       const d = await resolveFastdl(href, budget);
       return d ? [{ name: 'G-Direct', url: d }] : [];
@@ -977,16 +1006,17 @@ function orderServerHrefs(links = []) {
   return [...links].sort((a, b) => rank(a) - rank(b));
 }
 
-async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, budget) {
+async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, budget, trace = null) {
   const results = [];
   const seenUrls = new Set();
 
   const fetchDrive = async (url) => {
     if (driveCache.has(url)) return driveCache.get(url);
-    const res = await budgetedFetch(budget, url, { headers: browserHeaders('https://nexdrive.beer/') }, 10000);
+    const res = await budgetedFetch(budget, url, { headers: browserHeaders('https://nexdrive.beer/') }, 10000, true, trace, 'nexdrive');
     if (!res || !res.ok) return null;
     const html = await res.text().catch(() => '');
     if (!html || isCfChallenge(res, html) || /file\s+(?:is\s+)?deleted|not\s+found/i.test(html.slice(0, 4000))) {
+      if (trace && isCfChallenge(res, html)) trace.push({ step: 'nexdrive', host: hostOf(url), cfChallenge: true });
       return null;
     }
     const page = parseDrivePage(html);
@@ -1016,7 +1046,7 @@ async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, bu
       return;
     }
 
-    const mirrors = await resolveServerHref(href, budget);
+    const mirrors = await resolveServerHref(href, budget, trace);
     for (const mirror of mirrors) {
       if (!mirror?.url || seenUrls.has(mirror.url)) continue;
       seenUrls.add(mirror.url);
@@ -1065,6 +1095,7 @@ async function fetchStreams({
   titles = [],
   preferredLanguages = ['all'],
   preferredQualities = ['1080p', '720p'],
+  debugTrace = null,
 } = {}) {
   const budget = createBudget(MAX_SUBREQUESTS_PER_FETCH);
 
@@ -1084,19 +1115,23 @@ async function fetchStreams({
 
     if (queryCandidates.length === 0) return [];
 
-    await refreshDomains(budget);
+    await refreshDomains(budget, debugTrace);
 
     const primaryQuery = queryCandidates[0];
     const searchArrays = await Promise.all(
-      SITES.map(site => tsSearchSite(site, primaryQuery, budget))
+      SITES.map(site => tsSearchSite(site, primaryQuery, budget, debugTrace))
     );
     let candidates = searchArrays.flat();
 
     if (candidates.length === 0 && queryCandidates[1] && budget.canSpend(2)) {
       const retryArrays = await Promise.all(
-        SITES.map(site => tsSearchSite(site, queryCandidates[1], budget))
+        SITES.map(site => tsSearchSite(site, queryCandidates[1], budget, debugTrace))
       );
       candidates = retryArrays.flat();
+    }
+
+    if (debugTrace) {
+      debugTrace.push({ step: 'search_summary', query: primaryQuery, domains: SITES.map(s => s.base), hits: candidates.length });
     }
 
     if (candidates.length === 0) return [];
@@ -1109,6 +1144,10 @@ async function fetchStreams({
       .filter(x => x.score >= 50)
       .sort((a, b) => b.score - a.score);
 
+    if (debugTrace) {
+      debugTrace.push({ step: 'scored', count: scored.length, top: scored.slice(0, 2).map(x => ({ title: x.cand.rawTitle.slice(0, 60), score: x.score, url: x.cand.url })) });
+    }
+
     if (scored.length === 0) return [];
 
     // Try up to top 2 candidates; verify IMDb ID when present on the detail page
@@ -1119,13 +1158,17 @@ async function fetchStreams({
       if (!budget.canSpend(1)) break;
       const res = await budgetedFetch(budget, cand.url, {
         headers: browserHeaders(`${cand.site.base}/`),
-      }, 10000);
+      }, 10000, true, debugTrace, 'detail');
       if (!res || !res.ok) continue;
       const html = await res.text().catch(() => '');
-      if (!html || isCfChallenge(res, html)) continue;
+      if (!html || isCfChallenge(res, html)) {
+        if (debugTrace) debugTrace.push({ step: 'detail', host: hostOf(cand.url), cfChallenge: true });
+        continue;
+      }
 
       const parsed = parseDetailHtml(html, cand.rawTitle);
       if (parsed.imdbId && targetImdbId && parsed.imdbId !== targetImdbId) {
+        if (debugTrace) debugTrace.push({ step: 'detail_imdb_mismatch', got: parsed.imdbId, want: targetImdbId });
         // Explicit IMDb mismatch (e.g., spin-off or remake) — skip
         continue;
       }
@@ -1133,6 +1176,10 @@ async function fetchStreams({
       const groups = isMovie
         ? parsed.movieGroups
         : (parsed.seasons.find(s => s.number === targetSeason)?.groups || []);
+
+      if (debugTrace) {
+        debugTrace.push({ step: 'detail_parsed', movieGroups: parsed.movieGroups.length, seasons: parsed.seasons.length, matchedGroups: groups.length });
+      }
 
       if (groups.length === 0) continue;
 
@@ -1159,7 +1206,7 @@ async function fetchStreams({
       if (!budget.canSpend(1)) break;
       const batch = targetGroups.slice(i, i + 2);
       const batchResults = await Promise.all(
-        batch.map(g => resolveGroupStreams(g, isMovie, targetEpisode, driveCache, budget))
+        batch.map(g => resolveGroupStreams(g, isMovie, targetEpisode, driveCache, budget, debugTrace))
       );
       for (const list of batchResults) {
         for (const st of list) {
