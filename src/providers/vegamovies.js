@@ -945,17 +945,25 @@ async function resolveServerHref(href, budget, trace = null) {
   return [];
 }
 
-async function isMirrorAlive(url, budget) {
+async function isMirrorAlive(url, budget, trace = null) {
   if (!url || !url.startsWith('http')) return false;
   if (TRUSTED_CDN_RE.test(url)) return true;
   if (!budget.canSpend(1)) return false;
 
+  // Use standard fetch (NOT socketHttpRequest, which buffers the full body!)
+  // so Range responses and redirects return headers immediately.
   const res = await budgetedFetch(budget, url, {
     headers: browserHeaders(null, { Range: 'bytes=0-1023' }),
-  }, 5000);
+    redirect: 'manual',
+  }, 5000, false, trace, 'alive');
   if (!res) return false;
+  const loc = res.headers?.get?.('location') || '';
+  const status = res.status;
   try { res.body?.cancel?.(); } catch {}
-  return res.status >= 200 && res.status < 400;
+  if (trace) {
+    trace.push({ step: 'alive:detail', host: hostOf(url), status, locHost: loc ? hostOf(loc) : undefined, contentType: res.headers?.get?.('content-type') || undefined });
+  }
+  return status >= 200 && status < 400;
 }
 
 function selectTargetGroups(groups = [], preferredQualities = []) {
@@ -1065,7 +1073,7 @@ async function resolveGroupStreams(group, isMovie, targetEpisode, driveCache, bu
     for (const mirror of mirrors) {
       if (!mirror?.url || seenUrls.has(mirror.url)) continue;
       seenUrls.add(mirror.url);
-      const alive = await isMirrorAlive(mirror.url, budget);
+      const alive = await isMirrorAlive(mirror.url, budget, trace);
       if (!alive) continue;
 
       const qualityVal = group.qualityValue || 0;
